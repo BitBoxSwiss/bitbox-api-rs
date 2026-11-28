@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Reject EIP-712 JSON numbers outside the safe integer range `±(2^53 - 1)`; use decimal strings
+  for larger integers.
 - Preserve the sign of positive EIP-712 signed integers supplied as JSON numbers.
 - Reset unfinished sessions when connecting to firmware v9.28.0 or newer, allowing host
   reconnects while the device remains powered on.

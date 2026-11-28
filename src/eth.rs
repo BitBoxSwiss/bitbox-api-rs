@@ -285,6 +285,7 @@ fn parse_type(
 }
 
 fn encode_value(typ: &MemberType, value: &Value) -> Result<Vec<u8>, String> {
+    const MAX_SAFE_INTEGER: f64 = ((1u64 << 53) - 1) as f64;
     match DataType::try_from(typ.r#type).unwrap() {
         DataType::Bytes => {
             if let Value::String(v) = value {
@@ -312,7 +313,7 @@ fn encode_value(typ: &MemberType, value: &Value) -> Result<Vec<u8>, String> {
             Value::Number(n) => {
                 if let Some(v) = n.as_f64() {
                     let v64: u64 = v as _;
-                    if (v64 as f64) != v {
+                    if (v64 as f64) != v || v > MAX_SAFE_INTEGER {
                         Err("Number is not an uint".to_string())
                     } else {
                         Ok(BigUint::from(v64).to_bytes_be())
@@ -330,7 +331,7 @@ fn encode_value(typ: &MemberType, value: &Value) -> Result<Vec<u8>, String> {
             Value::Number(n) => {
                 if let Some(v) = n.as_f64() {
                     let v64: i64 = v as _;
-                    if (v64 as f64) != v {
+                    if (v64 as f64) != v || v.abs() > MAX_SAFE_INTEGER {
                         Err("Number is not an int".to_string())
                     } else {
                         Ok(BigInt::from(v64).to_signed_bytes_be())
@@ -639,6 +640,8 @@ impl<R: Runtime> PairedBitBox<R> {
     /// Signs an Ethereum EIP-712 typed message. It returns a 65 byte signature (R, S, and 1 byte
     /// recID). 27 is added to the recID to denote an uncompressed pubkey.
     /// If `use_antiklepto` is false, signing is deterministic and requires firmware >=9.26.0.
+    /// Integer fields accept JSON numbers only when finite, integral and within `±(2^53 - 1)`.
+    /// Use decimal strings for larger integers.
     pub async fn eth_sign_typed_message(
         &self,
         chain_id: u64,
@@ -1244,6 +1247,65 @@ mod tests {
                     "{input:?}",
                 );
             }
+        }
+    }
+
+    #[test]
+    fn test_encode_value_safe_json_numbers() {
+        for (typ, number, expected) in [
+            ("uint64", "-0.0", "00"),
+            ("uint64", "128.0", "80"),
+            ("uint64", "1e3", "03e8"),
+            ("uint64", "9007199254740991", "1fffffffffffff"),
+            ("uint64", "9007199254740991.0", "1fffffffffffff"),
+            ("int64", "128.0", "0080"),
+            ("int64", "-1e3", "fc18"),
+            ("int64", "9007199254740991", "1fffffffffffff"),
+            ("int64", "-9007199254740991", "e0000000000001"),
+            ("int64", "-9007199254740991.0", "e0000000000001"),
+            // Match JavaScript's check of the decoded number, which is already rounded to 1.
+            ("int64", "1.0000000000000001", "01"),
+        ] {
+            let typ = parse_type_no_err(typ, &HashMap::new());
+            let value: Value = serde_json::from_str(number).unwrap();
+            assert_eq!(hex::encode(encode_value(&typ, &value).unwrap()), expected);
+        }
+
+        for typ in ["uint256", "int256"] {
+            let typ = parse_type_no_err(typ, &HashMap::new());
+            for number in [
+                "0.5",
+                "-0.5",
+                "9007199254740992",
+                "-9007199254740992",
+                "9007199254740993",
+                "9007199254740992.0",
+                "18446744073709551615",
+                "1e20",
+            ] {
+                let value: Value = serde_json::from_str(number).unwrap();
+                assert!(encode_value(&typ, &value).is_err(), "{number}");
+            }
+            for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                assert!(encode_value(&typ, &Value::from(value)).is_err());
+            }
+        }
+        let unsigned = parse_type_no_err("uint256", &HashMap::new());
+        assert!(encode_value(&unsigned, &Value::from(-1)).is_err());
+    }
+
+    #[test]
+    fn test_encode_value_large_integer_strings() {
+        for (typ, number, expected) in [
+            ("uint64", "9007199254740993", "20000000000001"),
+            ("int64", "-9007199254740993", "dfffffffffffff"),
+            ("uint128", "18446744073709551617", "010000000000000001"),
+        ] {
+            let typ = parse_type_no_err(typ, &HashMap::new());
+            assert_eq!(
+                hex::encode(encode_value(&typ, &Value::from(number)).unwrap()),
+                expected,
+            );
         }
     }
 
