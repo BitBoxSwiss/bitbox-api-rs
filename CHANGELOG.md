@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Fix cases where large integer values were rounded when signing EIP-712 messages.
 - Preserve the sign of positive EIP-712 signed integers supplied as JSON numbers.
 - Reset unfinished sessions when connecting to firmware v9.28.0 or newer, allowing host
   reconnects while the device remains powered on.
