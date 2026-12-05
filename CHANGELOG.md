@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+- Require an async host-confirmation callback in `PairingBitBox::wait_confirm()`. A peer key is
+  saved and a paired state is returned only after the user approves the pairing-code comparison
+  on the host as well as the BitBox. The callback is skipped for already verified connections.
 - Support host passphrase entry during unlock on firmware v9.28.0+.
 - Return typed device states after pairing, with explicit unlock and setup transitions.
 - Expose the optional `bootloader_version` field in `device_info()` (firmware v9.27.1+).

@@ -21,6 +21,9 @@ mod u2fframing;
 mod unlock;
 mod util;
 
+#[cfg(test)]
+mod pairing_tests;
+
 /// BitBox protobuf messages.
 #[allow(clippy::all)]
 pub mod pb {
@@ -230,7 +233,8 @@ impl<R: Runtime> BitBox<R> {
 }
 
 /// BitBox in the pairing state. Use `get_pairing_code()` to display the pairing code to the user
-/// and `wait_confirm()` to proceed to the paired state.
+/// and `wait_confirm()` to obtain confirmation on both the BitBox and the host before proceeding
+/// to the paired state.
 pub struct PairingBitBox<R: Runtime> {
     communication: communication::HwwCommunication<R>,
     host: HandshakeState,
@@ -255,7 +259,7 @@ impl<R: Runtime> PairingBitBox<R> {
 
     /// If a pairing code confirmation is required, this returns the pairing code. You must display
     /// it to the user and then call `wait_confirm()` to wait until the user confirms the code on
-    /// the BitBox.
+    /// the BitBox and approves the comparison on the host.
     ///
     /// If the BitBox was paired before and the pairing was persisted, the pairing step is
     /// skipped. In this case, `None` is returned. Also in this case, call `wait_confirm()` to
@@ -264,7 +268,20 @@ impl<R: Runtime> PairingBitBox<R> {
         self.pairing_code.clone()
     }
 
-    /// Waits for pairing confirmation and returns the paired device's state.
+    /// Waits for confirmation on both the BitBox and the host, then returns the paired state.
+    ///
+    /// Display the code returned by [`Self::get_pairing_code`] before calling this method.
+    /// Once the BitBox reports confirmation, `confirm_pairing` is called to obtain an explicit
+    /// local decision from the user. It must return `true` only if the user confirms that the
+    /// code displayed by the BitBox matched the code displayed by the host. A device's success
+    /// response alone is not sufficient to approve pairing.
+    ///
+    /// Returning `false` rejects pairing with [`Error::NoisePairingRejected`]. No peer key is
+    /// saved, and no paired state is returned, until both confirmations succeed. Dropping this
+    /// future while either confirmation is pending leaves the saved peer keys unchanged.
+    ///
+    /// The callback is not called if the BitBox rejects pairing, or if both sides already know
+    /// each other and [`Self::get_pairing_code`] returned `None`.
     ///
     /// This does not start unlocking. Initialized devices on firmware v9.28.0 and later
     /// return [`PairedBitBox::Locked`], even if already unlocked on the device. Older
@@ -273,13 +290,23 @@ impl<R: Runtime> PairingBitBox<R> {
     /// [`PairedBitBox::Uninitialized`].
     ///
     /// Once this returns, the application can dismiss its pairing UI before proceeding.
-    pub async fn wait_confirm(self) -> Result<PairedBitBox<R>, Error> {
+    pub async fn wait_confirm<F>(
+        self,
+        confirm_pairing: impl FnOnce() -> F,
+    ) -> Result<PairedBitBox<R>, Error>
+    where
+        F: std::future::Future<Output = bool>,
+    {
         if self.pairing_code.is_some() {
             let response = self
                 .communication
                 .query(&[OP_I_CAN_HAS_PAIRIN_VERIFICASHUN])
                 .await?;
             if response.as_slice() != [RESPONSE_SUCCESS] {
+                return Err(Error::NoisePairingRejected);
+            }
+
+            if !confirm_pairing().await {
                 return Err(Error::NoisePairingRejected);
             }
 

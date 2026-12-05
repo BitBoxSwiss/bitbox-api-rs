@@ -580,8 +580,10 @@ pub async fn test_uninitialized_simulators_with_stdout(
         .await
         .unwrap();
         let pairing_bitbox = bitbox.unlock_and_pair().await.unwrap();
-        let bitbox_api::PairedBitBox::Uninitialized(device) =
-            pairing_bitbox.wait_confirm().await.unwrap()
+        let bitbox_api::PairedBitBox::Uninitialized(device) = pairing_bitbox
+            .wait_confirm(|| async { true })
+            .await
+            .unwrap()
         else {
             panic!("expected an uninitialized simulator");
         };

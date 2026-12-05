@@ -22,6 +22,35 @@ fn finish_input(ui: &mut Cursive, passphrase: Option<String>) {
     }
 }
 
+fn finish_pairing(ui: &mut Cursive, confirmed: bool) {
+    let reply = ui
+        .take_user_data::<oneshot::Sender<bool>>()
+        .expect("pending pairing confirmation");
+    ui.pop_layer();
+    let _ = reply.send(confirmed);
+}
+
+async fn confirm_pairing(ui: &CbSink, code: String) -> bool {
+    let (reply, approval) = oneshot::channel();
+    if ui
+        .send(Box::new(move |ui| {
+            ui.set_user_data(reply);
+            ui.add_layer(
+                Dialog::text(format!(
+                    "Did the pairing code on your BitBox match this code?\n\n{code}"
+                ))
+                .title("Confirm pairing")
+                .button("Reject", |ui| finish_pairing(ui, false))
+                .button("Confirm", |ui| finish_pairing(ui, true)),
+            );
+        }))
+        .is_err()
+    {
+        return false;
+    }
+    approval.await.unwrap_or(false)
+}
+
 // The callbacks only send UI messages; they never wait synchronously for user input.
 fn config(ui: CbSink) -> PassphraseConfig {
     let input_ui = ui.clone();
@@ -81,13 +110,21 @@ async fn connect(ui: &CbSink) -> Result<String> {
     )
     .await?;
     let pairing = bitbox.unlock_and_pair().await?;
-    if let Some(code) = pairing.get_pairing_code() {
+    let pairing_code = pairing.get_pairing_code();
+    if let Some(code) = &pairing_code {
         status(
             ui,
             format!("Confirm the pairing code on the device:\n{code}"),
         );
     }
-    let paired = pairing.wait_confirm().await?;
+    let paired = pairing
+        .wait_confirm(|| async move {
+            match pairing_code {
+                Some(code) => confirm_pairing(ui, code).await,
+                None => false,
+            }
+        })
+        .await?;
     status(ui, "Follow the instructions on the device.".into());
     let unlocked = match paired {
         bitbox_api::PairedBitBox::Locked(device) => device.unlock(config(ui.clone())).await?,

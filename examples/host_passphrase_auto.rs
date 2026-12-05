@@ -4,7 +4,7 @@
 //! Requires firmware v9.28.0+ and the optional passphrase setting enabled on the device.
 
 use bitbox_api::{error::Error, runtime::TokioRuntime, PassphraseConfig};
-use inquire::{InquireError, Password};
+use inquire::{Confirm, InquireError, Password};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -36,7 +36,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(code) = pairing.get_pairing_code() {
         println!("Pairing code:\n{code}");
     }
-    let unlocked = match pairing.wait_confirm().await? {
+    let paired = pairing
+        .wait_confirm(|| async {
+            tokio::task::spawn_blocking(|| {
+                Confirm::new("Did the pairing code on your BitBox match the code above?")
+                    .with_default(false)
+                    .prompt()
+                    .unwrap_or(false)
+            })
+            .await
+            .unwrap_or(false)
+        })
+        .await?;
+    let unlocked = match paired {
         bitbox_api::PairedBitBox::Locked(device) => device.unlock(config).await?,
         bitbox_api::PairedBitBox::Unlocked(device) => device,
         bitbox_api::PairedBitBox::Uninitialized(_) => {

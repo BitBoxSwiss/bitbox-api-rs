@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+mod util;
+
 fn multithreading_type_check<T: Sync + Send>(_t: &T) {}
 
 async fn demo<R: bitbox_api::runtime::Runtime + Sync + Send>() {
@@ -15,7 +17,11 @@ async fn demo<R: bitbox_api::runtime::Runtime + Sync + Send>() {
         println!("Pairing code\n{pairing_code}");
     }
     multithreading_type_check(&pairing_bitbox);
-    let paired_bitbox = match pairing_bitbox.wait_confirm().await.unwrap() {
+    let paired_bitbox = match pairing_bitbox
+        .wait_confirm(util::confirm_pairing)
+        .await
+        .unwrap()
+    {
         bitbox_api::PairedBitBox::Locked(device) => device
             .unlock(bitbox_api::PassphraseConfig::default())
             .await

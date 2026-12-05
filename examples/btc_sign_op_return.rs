@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+mod util;
+
 use std::str::FromStr;
 
 use bitbox_api::{pb, Keypath};
@@ -26,7 +28,7 @@ async fn connect_bitbox() -> bitbox_api::UnlockedBitBox<bitbox_api::runtime::Tok
     if let Some(pairing_code) = pairing.get_pairing_code().as_ref() {
         println!("Pairing code\n{pairing_code}");
     }
-    match pairing.wait_confirm().await.unwrap() {
+    match pairing.wait_confirm(util::confirm_pairing).await.unwrap() {
         bitbox_api::PairedBitBox::Locked(device) => device
             .unlock(bitbox_api::PassphraseConfig::default())
             .await

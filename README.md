@@ -13,6 +13,13 @@ To run the example:
 
 See [Cargo.toml](Cargo.toml) for further examples.
 
+Pairing requires confirmation on both the BitBox and the host. Display the code returned by
+`get_pairing_code()` before calling `wait_confirm()`. Pass an async callback that asks the user
+to confirm that the codes matched; it is called after the BitBox reports confirmation. Return
+`true` only for explicit approval, and `false` for rejection. The peer key is saved and a paired
+state is returned only after both confirmations succeed. Previously paired connections skip
+this callback when neither side requests verification.
+
 ## Simulator tests
 
 The integration tests in [tests/](tests/) run against BitBox02 simulators. The simulators are

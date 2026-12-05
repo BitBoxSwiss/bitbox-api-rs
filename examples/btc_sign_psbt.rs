@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+mod util;
+
 use bitbox_api::pb;
 use std::str::FromStr;
 
@@ -15,7 +17,11 @@ async fn sign_psbt<R: bitbox_api::runtime::Runtime>(psbt: &mut bitcoin::psbt::Ps
     if let Some(pairing_code) = pairing_device.get_pairing_code().as_ref() {
         println!("Pairing code\n{pairing_code}");
     }
-    let paired = match pairing_device.wait_confirm().await.unwrap() {
+    let paired = match pairing_device
+        .wait_confirm(util::confirm_pairing)
+        .await
+        .unwrap()
+    {
         bitbox_api::PairedBitBox::Locked(device) => device
             .unlock(bitbox_api::PassphraseConfig::default())
             .await

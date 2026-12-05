@@ -223,7 +223,13 @@ impl Fixture {
     }
 
     async fn locked(&self) -> LockedBitBox<TestRuntime> {
-        let PairedBitBox::Locked(device) = self.pair().await.wait_confirm().await.unwrap() else {
+        let PairedBitBox::Locked(device) = self
+            .pair()
+            .await
+            .wait_confirm(|| async { true })
+            .await
+            .unwrap()
+        else {
             panic!("expected a locked device");
         };
         device
@@ -314,7 +320,18 @@ async fn pairing_returns_the_correct_state() {
                 }
                 let pairing = fixture.pair().await;
                 assert_eq!(pairing.get_pairing_code().is_none(), cached);
-                let paired = pairing.wait_confirm().await.unwrap();
+                let host_confirmed = std::sync::atomic::AtomicBool::new(false);
+                let paired = pairing
+                    .wait_confirm(|| async {
+                        host_confirmed.store(true, std::sync::atomic::Ordering::SeqCst);
+                        true
+                    })
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    host_confirmed.load(std::sync::atomic::Ordering::SeqCst),
+                    !cached
+                );
                 {
                     let peer = fixture.0.lock().unwrap();
                     let expected: &[u8] = match (modern, cached) {
@@ -380,7 +397,7 @@ async fn modern_firmware_requires_initialization_info() {
     let fixture = Fixture::new("9.28.0", vec![]);
     fixture.0.lock().unwrap().initialized = None;
     assert!(matches!(
-        fixture.pair().await.wait_confirm().await,
+        fixture.pair().await.wait_confirm(|| async { true }).await,
         Err(Error::UnexpectedResponse)
     ));
     assert!(fixture.requests().is_empty());
@@ -411,10 +428,23 @@ async fn rejected_pairing_never_starts_unlock() {
     let fixture = Fixture::new("9.28.0", vec![]);
     fixture.0.lock().unwrap().pairing_response = 1;
     assert!(matches!(
-        fixture.pair().await.wait_confirm().await,
+        fixture.pair().await.wait_confirm(|| async { true }).await,
         Err(Error::NoisePairingRejected)
     ));
     assert!(fixture.requests().is_empty());
+}
+
+#[tokio::test]
+async fn host_rejected_pairing_never_starts_unlock_or_returns_a_state() {
+    for initialized in [false, true] {
+        let fixture = Fixture::new("9.28.0", vec![]);
+        fixture.0.lock().unwrap().initialized = Some(initialized);
+        assert!(matches!(
+            fixture.pair().await.wait_confirm(|| async { false }).await,
+            Err(Error::NoisePairingRejected)
+        ));
+        assert!(fixture.requests().is_empty());
+    }
 }
 
 #[tokio::test]
@@ -801,7 +831,7 @@ async fn configured_connection_future_is_send() {
     let fixture = Fixture::new("9.28.0", vec![state(State::Done)]);
     let pairing = fixture.pair().await;
     assert_send_sync(&pairing);
-    let wait = pairing.wait_confirm();
+    let wait = pairing.wait_confirm(|| async { true });
     assert_send(&wait);
     let PairedBitBox::Locked(device) = wait.await.unwrap() else {
         panic!("expected a locked device");

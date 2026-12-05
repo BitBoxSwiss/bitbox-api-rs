@@ -46,7 +46,7 @@ async fn test_reconnect() {
             .unlock_and_pair()
             .await
             .unwrap()
-            .wait_confirm()
+            .wait_confirm(|| async { true })
             .await
             .unwrap()
     }
@@ -116,7 +116,7 @@ async fn test_reconnect() {
             .unlock_and_pair()
             .await
             .unwrap()
-            .wait_confirm()
+            .wait_confirm(|| async { true })
             .await
             .unwrap();
         // The first reply must be a two-byte HWW ACK + SUCCESS: from the handshake on
