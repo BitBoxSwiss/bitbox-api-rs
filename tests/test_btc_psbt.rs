@@ -136,7 +136,6 @@ enum ExpectedScreen {
         fee: String,
     },
     Status {
-        title: String,
         body: String,
     },
     Swap {
@@ -162,10 +161,7 @@ impl ExpectedScreen {
                 amount: amount.clone(),
                 fee: fee.clone(),
             },
-            Self::Status { title, body } => SimulatorScreen::Status {
-                title: title.clone(),
-                body: body.clone(),
-            },
+            Self::Status { body } => SimulatorScreen::Status { body: body.clone() },
             Self::Swap { title, from, to } => SimulatorScreen::Swap {
                 title: title.clone(),
                 from: from.clone(),
