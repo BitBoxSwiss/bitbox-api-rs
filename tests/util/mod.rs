@@ -55,7 +55,6 @@ pub enum SimulatorScreen {
         fee: String,
     },
     Status {
-        title: String,
         body: String,
     },
     Swap {
@@ -158,12 +157,11 @@ fn parse_screen_block(
             })
         }
         "STATUS SCREEN START" => {
-            let Some(title) = lines.first().and_then(|line| line.strip_prefix("TITLE: ")) else {
-                return Err(parse_error(block_line, "missing TITLE field"));
-            };
-            let title = title.to_owned();
-            let body = lines[1..].join("\n");
-            Ok(SimulatorScreen::Status { title, body })
+            // The C simulator labels the entire status message as TITLE.
+            let fields = parse_screen_fields(lines, block_line, &["TITLE"])?;
+            Ok(SimulatorScreen::Status {
+                body: fields[0].clone(),
+            })
         }
         "CONFIRM SWAP SCREEN START" => {
             let fields = parse_screen_fields(lines, block_line, &["TITLE", "FROM", "TO"])?;

@@ -32,6 +32,9 @@ TITLE: Transaction
 confirmed
 and complete
 STATUS SCREEN END
+STATUS SCREEN START
+TITLE: Success
+STATUS SCREEN END
 CONFIRM SWAP SCREEN START
 TITLE: Confirm swap
 FROM: 1 BTC
@@ -57,8 +60,10 @@ CONFIRM SWAP SCREEN END
                 fee: "0.10000000 TBTC".into(),
             },
             SimulatorScreen::Status {
-                title: "Transaction".into(),
-                body: "confirmed\nand complete".into(),
+                body: "Transaction\nconfirmed\nand complete".into(),
+            },
+            SimulatorScreen::Status {
+                body: "Success".into(),
             },
             SimulatorScreen::Swap {
                 title: "Confirm swap".into(),
@@ -112,6 +117,7 @@ fn reports_incomplete_and_invalid_screen_blocks() {
     assert_eq!(missing_body.message, "missing BODY field");
 
     for invalid in [
+        "STATUS SCREEN START\nAMOUNT: 1 BTC\nSTATUS SCREEN END\n",
         "CONFIRM SWAP SCREEN START\nFROM: 1 BTC\nTITLE: Swap\nTO: 20 ETH\nCONFIRM SWAP SCREEN END\n",
         "CONFIRM SCREEN START\nunexpected\nTITLE: Title\nBODY: Body\nCONFIRM SCREEN END\n",
         "CONFIRM SCREEN START\nTITLE: Outer\nBODY: Body\nSTATUS SCREEN START\nTITLE: Inner\nSTATUS SCREEN END\nCONFIRM SCREEN END\n",
@@ -165,8 +171,7 @@ fn waits_for_a_complete_terminal_screen() {
     assert_eq!(
         snapshot.screens().unwrap(),
         vec![SimulatorScreen::Status {
-            title: "Transaction".into(),
-            body: "confirmed".into(),
+            body: "Transaction\nconfirmed".into(),
         }]
     );
 
